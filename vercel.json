@@ -1,12 +1,5 @@
 {
   "version": 2,
-  "functions": {
-    "api/[...path].ts": {
-      "maxDuration": 60
-    }
-  },
-  "rewrites": [
-    { "source": "/:resource/:type/:id/:extra.json", "destination": "/api/:resource/:type/:id/:extra.json" },
-    { "source": "/:resource/:type/:id.json", "destination": "/api/:resource/:type/:id.json" }
-  ]
+  "builds": [{ "src": "src/index.ts", "use": "@vercel/node" }],
+  "routes": [{ "src": "/(.*)", "dest": "/src/index.ts" }]
 }
