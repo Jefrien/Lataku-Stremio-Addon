@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { lataku } from '../../api.ts'
-import { addon } from '../../addon.ts'
+import { lataku } from '../api.ts'
+import { addon } from '../addon.ts'
 
 const api = lataku()
 
