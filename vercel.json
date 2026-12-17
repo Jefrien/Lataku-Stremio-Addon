@@ -1,5 +1,5 @@
 {
   "version": 2,
-  "builds": [{ "src": "src/index.ts", "use": "@vercel/node" }],
+  "builds": [{ "src": "src/index.ts", "use": "@vercel/node", "config": { "includeFiles": "public/**" } }],
   "routes": [{ "src": "/(.*)", "dest": "/src/index.ts" }]
 }

@@ -4,13 +4,15 @@ import { addon as legacyAddon } from './addon-legacy.ts'
 const { addonBuilder, getRouter } = sdk
 import express from 'express'
 import { lataku } from './api.ts'
+import { fileURLToPath } from 'node:url'
 
 const api = () => lataku()
 const builder = new addonBuilder({
   id: 'dev.jefrien.lataku',
   version: '1.0.0',
   name: 'Lataku',
-  description: 'Anime y episodios recientes en español',
+  description: 'Anime y episodios recientes con opciones de audio en español latino.',
+  background: 'https://lataku-stremio-addon.vercel.app/lataku-background.png',
   resources: ['catalog', 'meta', 'stream'],
   types: ['series', 'movie'],
   idPrefixes: ['lataku:'],
@@ -80,6 +82,7 @@ builder.defineStreamHandler(async ({ type, id }: { type: string; id: string }) =
 export const addon = legacyAddon
 export const addonInterface = builder.getInterface()
 const app = express()
+app.use(express.static(fileURLToPath(new URL('./public', import.meta.url))))
 app.get('/healthz', async (_req, res) => {
   try {
     const episodes = await api().recent()
