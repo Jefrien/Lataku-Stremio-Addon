@@ -6,7 +6,6 @@
     }
   },
   "rewrites": [
-    { "source": "/manifest.json", "destination": "/api/manifest" },
     { "source": "/:resource/:type/:id/:extra.json", "destination": "/api/:resource/:type/:id/:extra.json" },
     { "source": "/:resource/:type/:id.json", "destination": "/api/:resource/:type/:id.json" }
   ]
