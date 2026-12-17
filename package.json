@@ -1,17 +1,1 @@
-{
-  "name": "lataku-stremio",
-  "private": true,
-  "type": "module",
-  "engines": {
-    "node": ">=22.18"
-  },
-  "scripts": {
-    "start": "node --env-file-if-exists=.env server.ts",
-    "test": "node --test tests/*.test.ts",
-    "build": "tsc --noEmit"
-  },
-  "devDependencies": {
-    "@types/node": "^26.6.12",
-    "typescript": "^7.0.2"
-  }
-}
+{"name":"lataku-stremio","private":true,"type":"module","engines":{"node":">=22.18"},"scripts":{"start":"node --env-file-if-exists=.env server.ts","vercel:dev":"vercel dev","test":"node --test tests/*.test.ts","build":"tsc --noEmit"},"devDependencies":{"@types/node":"^26.6.12","typescript":"^7.0.2"},"dependencies":{"@vercel/node":"^41.0.0"}}

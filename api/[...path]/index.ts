@@ -1,0 +1,27 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node'
+import { lataku } from '../../api.ts'
+import { addon } from '../../addon.ts'
+
+const api = lataku()
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8')
+  res.setHeader('Cache-Control', 'no-store')
+  res.setHeader('Access-Control-Allow-Origin', '*')
+  if (req.method !== 'GET') {
+    res.setHeader('Allow', 'GET')
+    return res.status(405).json({ error: 'Método no permitido' })
+  }
+  try {
+    const path = Array.isArray(req.query.path)
+      ? req.query.path.join('/')
+      : req.query.path ?? 'manifest.json'
+    const result = await addon(api, '/' + path)
+    if (!result) return res.status(404).json({ error: 'Ruta desconocida' })
+    return res.status(200).json(result)
+  } catch (error) {
+    return res.status(502).json({
+      error: error instanceof Error ? error.message : 'Error consultando Lataku',
+    })
+  }
+}
