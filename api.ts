@@ -35,12 +35,13 @@ export function lataku(
     }).catch(() => {
       throw Error('No se pudo conectar con Lataku.')
     })
-    const data = await response.json().catch(() => null)
-    if (!response.ok || !data || data.error)
-      throw Error(
-        data?.error ||
-          'Respuesta inválida de Lataku (HTTP ' + response.status + ')',
-      )
+    const body = await response.text()
+    let data: any
+    try { data = JSON.parse(body) } catch { data = null }
+    if (!response.ok || !data || data.error) {
+      const detail = !data && body ? ': ' + body.replace(/\s+/g, ' ').slice(0, 240) : ''
+      throw Error(data?.error || 'Lataku HTTP ' + response.status + detail)
+    }
     return data
   }
   function segment(slug: string) {
