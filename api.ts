@@ -16,7 +16,9 @@ function priority(server: Server) {
     ? 0
     : 1
 }
-export function lataku(base = process.env.API_BASE_URL) {
+export function lataku(
+  base = process.env.API_BASE_URL || 'https://lataku.jefrien.dev/',
+) {
   if (!safeUrl(base)) throw Error('Configura API_BASE_URL en .env')
   const root = new URL(base!)
   root.pathname = root.pathname.replace(/\/?$/, '/api/')
