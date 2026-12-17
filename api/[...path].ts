@@ -14,11 +14,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
   try {
     const urlPath = new URL(req.url ?? '/', 'https://vercel.invalid').pathname
-    let path = Array.isArray(req.query.path)
-      ? req.query.path.join('/')
-      : typeof req.query.path === 'string'
-        ? req.query.path
-        : urlPath.replace(/^\/(?:api\/)?/, '')
+    const fromRequestUrl = urlPath.replace(/^\/(?:api\/)?/, '')
+    let path = /^(catalog|meta|stream)\//.test(fromRequestUrl)
+      ? fromRequestUrl
+      : Array.isArray(req.query.path)
+        ? req.query.path.join('/')
+        : typeof req.query.path === 'string'
+          ? req.query.path
+          : fromRequestUrl
     path = path.replace(/^\/+/, '').replace(/^api\//, '')
     if (path === 'manifest' || path === 'manifest.json' || path === '') {
       path = 'manifest.json'
