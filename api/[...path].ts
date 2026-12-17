@@ -13,9 +13,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Método no permitido' })
   }
   try {
-    const path = Array.isArray(req.query.path)
+    let path = Array.isArray(req.query.path)
       ? req.query.path.join('/')
       : req.query.path ?? 'manifest.json'
+    path = path.replace(/^\/+/, '').replace(/^api\//, '')
+    if (path === 'manifest' || path === 'manifest.json' || path === '') {
+      path = 'manifest.json'
+    }
     const result = await addon(api, '/' + path)
     if (!result) return res.status(404).json({ error: 'Ruta desconocida' })
     return res.status(200).json(result)
