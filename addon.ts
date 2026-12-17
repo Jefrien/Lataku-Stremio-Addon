@@ -80,6 +80,18 @@ builder.defineStreamHandler(async ({ type, id }: { type: string; id: string }) =
 export const addon = legacyAddon
 export const addonInterface = builder.getInterface()
 const app = express()
+app.get('/healthz', async (_req, res) => {
+  try {
+    const episodes = await api().recent()
+    res.json({ ok: true, episodes: episodes.length })
+  } catch (error) {
+    console.error('Lataku catalog health check failed', error)
+    res.status(502).json({
+      ok: false,
+      error: error instanceof Error ? error.message : 'Error consultando Lataku',
+    })
+  }
+})
 app.use(getRouter(addonInterface))
 export default app
 
