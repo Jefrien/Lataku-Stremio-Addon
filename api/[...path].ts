@@ -27,7 +27,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       path = 'manifest.json'
     }
     const result = await addon(api, '/' + path)
-    if (!result) return res.status(404).json({ error: 'Ruta desconocida' })
+    if (!result) return res.status(404).json({ error: 'Ruta desconocida', path, urlPath, query: req.query })
     return res.status(200).json(result)
   } catch (error) {
     return res.status(502).json({
