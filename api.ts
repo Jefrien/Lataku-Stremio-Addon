@@ -29,6 +29,7 @@ export function lataku(
     const url = new URL(path, root)
     url.search = new URLSearchParams(params).toString()
     const response = await fetch(url, {
+      headers: { Origin: 'https://lataku-stremio-addon.vercel.app' },
       signal: AbortSignal.timeout(15000),
       redirect: 'error',
     }).catch(() => {
