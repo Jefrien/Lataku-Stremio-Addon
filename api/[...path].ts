@@ -13,9 +13,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Método no permitido' })
   }
   try {
+    const urlPath = new URL(req.url ?? '/', 'https://vercel.invalid').pathname
     let path = Array.isArray(req.query.path)
       ? req.query.path.join('/')
-      : req.query.path ?? 'manifest.json'
+      : typeof req.query.path === 'string'
+        ? req.query.path
+        : urlPath.replace(/^\/(?:api\/)?/, '')
     path = path.replace(/^\/+/, '').replace(/^api\//, '')
     if (path === 'manifest' || path === 'manifest.json' || path === '') {
       path = 'manifest.json'
