@@ -1,5 +1,5 @@
 import sdk from 'stremio-addon-sdk'
-import { addon as legacyAddon } from './addon-legacy.ts'
+import { addon as legacyAddon, manifest } from './addon-legacy.ts'
 
 const { addonBuilder, getRouter } = sdk
 import express from 'express'
@@ -8,23 +8,9 @@ import { fileURLToPath } from 'node:url'
 
 const api = () => lataku()
 const builder = new addonBuilder({
-  id: 'dev.jefrien.lataku',
-  version: '1.0.0',
-  name: 'Lataku',
+  ...manifest,
   description: 'Anime y episodios recientes con opciones de audio en español latino.',
   background: 'https://lataku-stremio-addon.vercel.app/lataku-background.png',
-  resources: ['catalog', 'meta', 'stream'],
-  types: ['series', 'movie'],
-  idPrefixes: ['lataku:'],
-  catalogs: [
-    { type: 'series', id: 'recientes', name: 'Lataku · Episodios recientes' },
-    ...['series', 'movie'].map((type) => ({
-      type,
-      id: 'buscar',
-      name: 'Lataku',
-      extra: [{ name: 'search', isRequired: true }],
-    })),
-  ],
 })
 const slugId = (slug: string) => 'lataku:' + Buffer.from(slug).toString('base64url')
 const parseId = (value: string) => {
