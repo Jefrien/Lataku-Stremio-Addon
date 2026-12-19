@@ -24,6 +24,21 @@ test('Los bloques mantienen el número absoluto y el ID incluso con huecos', () 
 
 const sagas = [{ start: 1, name: 'Origen' }, { start: 41, name: 'Mar' }]
 
+test('One Piece Latino usa sagas sin afectar otras ediciones', () => {
+  const list = episodes(1157)
+  list[915].title = 'Sinopsis Ep. 916'
+  const videos = seriesVideos('one-piece-latino', list)
+  assert.equal(videos[915].title, 'País de Wano · Episodio 916')
+  assert.deepEqual(videos.filter(v => v.episode === 1).map(v => Number(v.id.split(':').at(-1))),
+    [1, 62, 136, 207, 326, 385, 517, 575, 747, 890, 1086, 1156])
+  assert.equal(videos[60].episode, 61)
+  assert.equal(videos[61].title, 'Arabasta · Episodio 62 · El viaje')
+  assert.equal(videos[1000].season, 10)
+  assert.equal(videos[1000].episode, 112)
+  assert.equal(videos[1156].episode, 2)
+  assert.equal(seriesVideos('one-piece-castellano', list)[61].episode, 62)
+})
+
 test('Se respetan las series cortas y las temporadas reales incluso si están ocultas', () => {
   const list = episodes(100)
   assert.equal(seriesVideos('test', list)[99].title, 'El viaje')
