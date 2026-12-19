@@ -1,4 +1,5 @@
 import type { Api } from './api.ts'
+import { seriesVideos } from './seasons.ts'
 const types = ['series', 'movie']
 export const manifest = {
   id: 'dev.jefrien.lataku',
@@ -81,18 +82,7 @@ export async function addon(api: Api, path: string) {
         background: a.background,
         genres: a.genres,
         description: a.description,
-        videos:
-          type === 'series'
-            ? list
-                .filter((e) => e.available)
-                .map((e) => ({
-                  id: id(slug) + ':' + e.number,
-                  title: e.title,
-                  season: e.season,
-                  episode: e.episode,
-                  thumbnail: e.thumbnail,
-                }))
-            : undefined,
+        videos: type === 'series' ? seriesVideos(slug, list) : undefined,
       },
     }
   }

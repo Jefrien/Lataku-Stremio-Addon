@@ -1,4 +1,5 @@
 import sdk from 'stremio-addon-sdk'
+import { seriesVideos } from './seasons.ts'
 import { addon as legacyAddon, manifest } from './addon-legacy.ts'
 
 const { addonBuilder, getRouter } = sdk
@@ -42,9 +43,7 @@ builder.defineMetaHandler(async ({ type, id }: { type: string; id: string }) => 
   return { meta: {
     id: slugId(parsed.slug), type, name: anime.name, poster: anime.poster, background: anime.background,
     genres: anime.genres, description: anime.description,
-    videos: type === 'series' ? episodes.filter((ep) => ep.available).map((ep) => ({
-      id: `${slugId(parsed.slug)}:${ep.number}`, title: ep.title, season: ep.season, episode: ep.episode, thumbnail: ep.thumbnail,
-    })) : undefined,
+    videos: type === 'series' ? seriesVideos(parsed.slug, episodes) : undefined,
   } }
 })
 
