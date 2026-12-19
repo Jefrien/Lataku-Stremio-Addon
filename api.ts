@@ -72,14 +72,8 @@ export function lataku(
       .sort((a, b) => priority(a) - priority(b))
       .map((s) => ({
         ...s,
-        label:
-          s.name +
-          ' · ' +
-          (s.dubLang
-            ? { lat: 'Latino', esp: 'Castellano', cat: 'Catalán' }[s.dubLang]
-            : s.dub
-              ? 'Doblado'
-              : 'Sin doblaje'),
+        audio: (s.dubLang && { lat: 'Latino', esp: 'Castellano', cat: 'Catalán' }[s.dubLang])
+          || (s.dub ? 'Doblado' : 'Sin doblaje'),
       }))
   }
   async function resolve(s: Server) {

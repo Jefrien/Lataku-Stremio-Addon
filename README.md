@@ -24,7 +24,26 @@ temporada y su nombre aparece en los títulos. La última incluye los episodios
 futuros. Esta configuración sustituye los bloques incluso en series cortas.
 Vuelve a desplegar el addon para aplicar los cambios.
 
-## Comportamiento de la versión 1.1.0
+## Catálogos y fichas en la versión 1.2.0
+
+El manifiesto incluye selecciones en latino y castellano y una selección de
+películas. Para actualizar la lista, edita `library.ts`. Cada entrada relaciona
+un ID de IMDb con una edición y sus slugs en orden de temporada. La búsqueda
+y recientes agrupan los slugs de esa edición bajo el primero. Cada episodio
+conserva el identificador de su fuente para la reproducción.
+
+Las fichas de Spy × Family, Los diarios de la boticaria y Jujutsu Kaisen
+agrupan tres temporadas por idioma. Si falla una temporada, las demás
+conservan su numeración. Las series sin configuración mantienen su ficha.
+
+Para las ediciones registradas se consulta Cinemeta por ID público de IMDb
+con un límite de 2,2 segundos. Se utilizan portadas, fondos, año, duración
+y puntuación cuando están disponibles. Las miniaturas de MetaHub se asignan
+solo a las series agrupadas cuya numeración coincide con Cinemeta.
+Si la consulta falla se conservan los datos de Lataku y se reduce la caché
+de la ficha a un minuto. Los enlaces de reproducción no se envían a Cinemeta.
+
+## Catálogo y reproducción
 
 El addon reconstruye el nombre desde el slug si la API devuelve «Sinopsis».
 En la búsqueda, los segmentos completos `film`, `movie` y `película` del slug

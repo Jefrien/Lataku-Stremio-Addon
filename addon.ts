@@ -1,6 +1,7 @@
 import sdk from 'stremio-addon-sdk'
 import { seriesVideos } from './seasons.ts'
 import { manifest } from './manifest.ts'
+import { details, editions, preview, slugId } from './library.ts'
 
 import express from 'express'
 import { lataku } from './api.ts'
@@ -18,7 +19,6 @@ function displayName(name: string | undefined, slug: string) {
 function isFilm(slug: string) {
   return /(?:^|-)(?:film|movie|pel[ií]cula)(?:-|$)/i.test(slug)
 }
-const slugId = (slug: string) => 'lataku:' + Buffer.from(slug).toString('base64url')
 const parseId = (value: string) => {
   const match = /^lataku:([\w-]+)(?::(\d+))?$/.exec(value)
   if (!match) return
@@ -26,18 +26,28 @@ const parseId = (value: string) => {
 }
 
 builder.defineCatalogHandler(async ({ type, id, extra }: { type: string; id: string; extra: Record<string, string> }) => {
+  if ((type === 'series' && ['latino', 'castellano'].includes(id)) || (type === 'movie' && id === 'peliculas')) {
+    const metas = [...new Set(editions.values())]
+      .filter(e => e.type === type && (type === 'movie' || e.audio.toLowerCase() === id))
+      .map(preview)
+    return { metas, cacheMaxAge: 3600 }
+  }
   if (id === 'recientes' && type === 'series') {
     const seen = new Set<string>()
     const metas = []
     for (const ep of await api.recent(50)) {
-      if (seen.has(ep.animeSlug) || isFilm(ep.animeSlug)) continue
-      seen.add(ep.animeSlug)
+      const edition = editions.get(ep.animeSlug)
+      const slug = edition?.slugs[0] ?? ep.animeSlug
+      if (seen.has(slug) || edition?.type === 'movie' || isFilm(slug)) continue
+      seen.add(slug)
+      const season = edition && edition.slugs.length > 1 ? edition.slugs.indexOf(ep.animeSlug) + 1 : undefined
       const language = ep.title?.match(/\s+(latino|castellano|catal[aá]n)$/i)?.[1]
       const name = displayName(ep.anime, ep.animeSlug)
       metas.push({
-        id: slugId(ep.animeSlug), type,
-        name: language && !name.toLowerCase().endsWith(language.toLowerCase()) ? name + ' · ' + language : name,
-        poster: ep.thumbnail, posterShape: 'landscape', description: `Episodio ${ep.episode}`,
+        id: slugId(slug), type,
+        name: edition?.name ?? (language && !name.toLowerCase().endsWith(language.toLowerCase()) ? name + ' · ' + language : name),
+        poster: ep.thumbnail, posterShape: 'landscape',
+        description: season ? `Temporada ${season} · Episodio ${ep.episode}` : `Episodio ${ep.episode}`,
       })
       if (metas.length === 20) break
     }
@@ -45,21 +55,61 @@ builder.defineCatalogHandler(async ({ type, id, extra }: { type: string; id: str
   }
   if (id !== 'buscar' || !extra.search?.trim()) return { metas: [] }
   const results = await api.search(extra.search.trim())
-  const metas = results.filter(item => (isFilm(item.slug) ? 'movie' : item.type) === type)
-    .map(item => ({ id: slugId(item.slug), type, name: displayName(item.title, item.slug), poster: item.poster }))
-  return { metas, cacheMaxAge: 600 }
+  const unique = new Map()
+  for (const item of results) {
+    const edition = editions.get(item.slug)
+    const category = edition?.type ?? (isFilm(item.slug) ? 'movie' : item.type)
+    if (category !== type) continue
+    const meta = edition ? preview(edition) : {
+      id: slugId(item.slug), type, name: displayName(item.title, item.slug), poster: item.poster,
+    }
+    unique.set(meta.id, meta)
+  }
+  return { metas: [...unique.values()], cacheMaxAge: 600 }
 })
 
 builder.defineMetaHandler(async ({ type, id }: { type: string; id: string }) => {
   const parsed = parseId(id)
   if (!parsed) return { meta: undefined }
-  const anime = await api.anime(parsed.slug)
-  const videos = type === 'series'
-    ? seriesVideos(parsed.slug, Array.isArray(anime.videos) ? anime.videos : await api.episodes(parsed.slug))
-    : undefined
-  const cacheMaxAge = type === 'movie' || anime.status === 'completed' ? 86400 : 1800
+  const edition = editions.get(parsed.slug)
+  const slugs = type === 'series' && edition?.type === type ? edition.slugs : [parsed.slug]
+  const [parts, external] = await Promise.all([
+    Promise.allSettled(slugs.map(async slug => {
+      const anime = await api.anime(slug)
+      const episodes = type === 'movie' ? [] : Array.isArray(anime.videos) ? anime.videos : await api.episodes(slug)
+      return { anime, videos: seriesVideos(slug, episodes), nativeSeasons: new Set(episodes.map(e => e.season)).size > 1 }
+    })),
+    edition?.type === type ? details(edition) : undefined,
+  ])
+  const native = parts.find(part => part.status === 'fulfilled' && part.value.nativeSeasons)
+  const first = native?.status === 'fulfilled' ? native : parts.find(part => part.status === 'fulfilled')
+  if (!first) throw Error('No se pudo cargar la ficha de Lataku')
+  const { anime, nativeSeasons, videos: originalVideos } = first.value
+  const thumbnails = new Map<string, string>()
+  // Solo estas series tienen temporadas contrastadas con Cinemeta.
+  if (slugs.length > 1 && Array.isArray(external?.videos)) {
+    for (const v of external.videos) {
+      if (v.thumbnail?.startsWith('https://')) thumbnails.set(v.season + ':' + v.episode, v.thumbnail)
+    }
+  }
+  function combinedVideos() {
+    if (nativeSeasons || slugs.length === 1) return originalVideos
+    return parts.flatMap((part, index) => {
+      if (part.status === 'rejected') return []
+      const season = index + 1
+      return part.value.videos.map(v => ({
+        ...v, season, thumbnail: thumbnails.get(season + ':' + v.episode) ?? v.thumbnail,
+      }))
+    })
+  }
+  const videos = type === 'series' ? combinedVideos() : undefined
+  const incomplete = parts.some(part => part.status === 'rejected') || (edition && !external)
+  const finished = type === 'movie' || parts.every(part => part.status === 'fulfilled' && part.value.anime.status === 'completed')
+  const cacheMaxAge = incomplete ? 60 : finished ? 86400 : 1800
   return { cacheMaxAge, staleRevalidate: 300, staleError: 3600, meta: {
-    id: slugId(parsed.slug), type, name: displayName(anime.name, parsed.slug), poster: anime.poster, background: anime.background,
+    id: slugId(parsed.slug), type, name: edition?.name ?? displayName(anime.name, parsed.slug),
+    poster: external?.poster ?? anime.poster, background: external?.background ?? anime.background,
+    releaseInfo: external?.year, runtime: external?.runtime, imdbRating: external?.imdbRating,
     genres: anime.genres, description: anime.description,
     videos,
   } }
@@ -75,7 +125,7 @@ builder.defineStreamHandler(async ({ type, id }: { type: string; id: string }) =
   const servers = await client.servers(parsed.slug, episode.number, episodes)
   const results = await Promise.allSettled(servers.map(async (server) => {
     const { url, headers } = await client.resolve(server)
-    return { name: server.name, description: server.label, url, behaviorHints: {
+    return { name: 'Lataku · ' + server.name, description: 'Audio · ' + server.audio, url, behaviorHints: {
       notWebReady: !!headers || !url.startsWith('https:'),
       proxyHeaders: headers ? { request: headers } : undefined,
     } }

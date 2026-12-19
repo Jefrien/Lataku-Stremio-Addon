@@ -22,37 +22,74 @@ async function addon(path: string) {
   return response.json() as Promise<{
     metas: { id: string; name: string }[]
     meta: { id: string; name: string; videos?: { id: string; title: string }[] }
-    streams: { description: string; url: string; behaviorHints: { proxyHeaders?: unknown } }[]
+    streams: { name: string; description: string; url: string; behaviorHints: { proxyHeaders?: unknown } }[]
   }>
 }
 
 const api = lataku('https://api.test/')
 
+test('Las selecciones del manifiesto separan idiomas y películas', async () => {
+  const manifest = await (await request(base + '/manifest.json')).json()
+  assert.equal(manifest.version, '1.2.0')
+  for (const id of ['latino', 'castellano', 'peliculas']) {
+    const type = id === 'peliculas' ? 'movie' : 'series'
+    assert.ok(manifest.catalogs.some((c: { id: string }) => c.id === id))
+    const { metas } = await addon('/catalog/' + type + '/' + id + '.json')
+    assert.ok(metas.length > 0)
+    assert.equal(new Set(metas.map(m => m.id)).size, metas.length)
+    if (type === 'series') assert.ok(metas.every(m => m.name.toLowerCase().endsWith(id)))
+  }
+})
+
+test('Unifica búsquedas por idioma y conserva la ruta original de T3 aunque falle T2', async t => {
+  const slugs = ['spy-x-family-temporada-3', 'spy-x-family-latino', 'spy-x-family-castellano']
+  const part = { videos: [{ season: 1, episode: 1, number: 8, available: true, title: 'Inicio' }] }
+  const { urls, restore } = mockResponses(
+    { results: slugs.map(slug => ({ slug, type: 'series' })) },
+    part, new Response(null, { status: 503 }), part,
+    { meta: { id: 'tt13706018', type: 'series', background: 'https://img.test/bg',
+      videos: [{ season: 3, episode: 1, thumbnail: 'https://img.test/3' }] } },
+    list, { servers: [] },
+  )
+  t.after(restore)
+  const { metas } = await addon('/catalog/series/buscar/search=spy.json')
+  assert.equal(metas.length, 2)
+  const response = await request(base + '/meta/series/' + metas[0].id + '.json')
+  const { meta } = await response.json()
+  assert.equal(meta.background, 'https://img.test/bg')
+  assert.deepEqual(meta.videos.map((v: {season: number}) => v.season), [1, 3])
+  assert.equal(meta.videos[1].thumbnail, 'https://img.test/3')
+  assert.match(response.headers.get('cache-control') ?? '', /max-age=60/)
+  await addon('/stream/series/' + meta.videos[1].id + '.json')
+  assert.equal(urls.at(-1)?.pathname, '/api/episodes/spy-x-family-temporada-3/8/servers')
+})
+
 test('La ficha reutiliza videos, corrige Sinopsis y permite caché', async t => {
   const { urls, restore } = mockResponses({
     name: 'Sinopsis', videos: [{ ...list.episodes[0], season: 1, title: 'Sinopsis Ep. 1' }],
-  })
+  }, { meta: { id: 'tt0388629', type: 'series', year: '1999–' } })
   t.after(restore)
   const id = 'lataku:' + Buffer.from('one-piece-latino').toString('base64url')
   const response = await request(base + '/meta/series/' + id + '.json')
   assert.match(response.headers.get('cache-control') ?? '', /max-age=1800/)
   const { meta } = await response.json()
-  assert.equal(meta.name, 'One Piece Latino')
+  assert.equal(meta.name, 'One Piece · Latino')
+  assert.equal(meta.releaseInfo, '1999–')
   assert.equal(meta.videos[0].title, 'East Blue · Episodio 1')
   assert.equal(meta.videos[0].id, id + ':8')
-  assert.equal(urls.length, 1)
+  assert.equal(urls.length, 2)
 })
 
 test('Film Red se encuentra como película y no pide episodios para la ficha', async t => {
   const search = { results: [{ slug: 'one-piece-film-red-catalan', title: 'Film Red', type: 'series' }] }
-  const { urls, restore } = mockResponses(search, search, { name: 'Film Red', type: 'movie' })
+  const { urls, restore } = mockResponses(search, search, { name: 'Film Red', type: 'movie' }, new Response(null, { status: 503 }))
   t.after(restore)
   assert.deepEqual((await addon('/catalog/series/buscar/search=red.json')).metas, [])
   const { metas } = await addon('/catalog/movie/buscar/search=red.json')
   const { meta } = await addon('/meta/movie/' + metas[0].id + '.json')
-  assert.equal(meta.name, 'Film Red')
+  assert.equal(meta.name, 'One Piece Film: Red · Catalán')
   assert.equal(meta.videos, undefined)
-  assert.equal(urls.length, 3)
+  assert.equal(urls.length, 4)
 })
 
 test('Recientes distingue idiomas, elimina duplicados y limita a 20', async t => {
@@ -161,7 +198,7 @@ test('Selección por number y servidor, sin seguir destinos externos', async (t)
   assert.deepEqual(await api.servers('a', 8), [])
   assert.equal(urls[2].pathname, '/api/episodes/a/8/servers')
   const [choice] = await api.servers('a', 8)
-  assert.match(choice.label, /Latino/)
+  assert.equal(choice.audio, 'Latino')
   const result = await addon('/stream/series/lataku:YQ:8.json')
   assert.ok(result && 'streams' in result && result.streams)
   assert.deepEqual(result.streams[0].behaviorHints.proxyHeaders, {
@@ -235,7 +272,8 @@ test('MP4Upload tiene prioridad por nombre o dominio y conserva alternativas', a
   const result = await addon('/stream/series/lataku:dGVzdA:8.json')
   assert.ok(result && 'streams' in result && result.streams)
   assert.deepEqual(
-    result.streams.map((s) => s.description.split(' · ')[0]),
-    ['MP4 Upload', 'Otro', 'Prueba'],
+    result.streams.map((s) => s.name),
+    ['Lataku · MP4 Upload', 'Lataku · Otro', 'Lataku · Prueba'],
   )
+  assert.equal(result.streams[0].description, 'Audio · Latino')
 })

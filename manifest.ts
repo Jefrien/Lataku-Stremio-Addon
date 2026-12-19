@@ -1,7 +1,7 @@
 const types = ['series', 'movie']
 export const manifest = {
   id: 'dev.jefrien.lataku',
-  version: '1.1.0',
+  version: '1.2.0',
   name: 'Lataku',
   logo: 'https://lataku-stremio-addon.vercel.app/lataku-logo.png',
   stremioAddonsConfig: {
@@ -15,6 +15,9 @@ export const manifest = {
   idPrefixes: ['lataku:'],
   catalogs: [
     { type: 'series', id: 'recientes', name: 'Lataku · Episodios recientes' },
+    { type: 'series', id: 'latino', name: 'Lataku · Selección en latino' },
+    { type: 'series', id: 'castellano', name: 'Lataku · Selección en castellano' },
+    { type: 'movie', id: 'peliculas', name: 'Lataku · Películas destacadas' },
     ...types.map((type) => ({
       type,
       id: 'buscar',
