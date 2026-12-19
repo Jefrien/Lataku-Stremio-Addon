@@ -9,7 +9,7 @@ crea bloques de 100 según el número original. Los episodios no disponibles
 conservan su posición. Las películas y las series con varias temporadas quedan intactas.
 
 Para personalizar una serie de una sola temporada, agrega una entrada en
-`sagasBySlug` de `seasons.ts` con el slug exacto de la API. Ejemplo ficticio
+`sagasBySlug` de `sagas.ts` con el slug exacto de la API. Ejemplo ficticio
 
 ```ts
 ['mi-anime', [
@@ -23,6 +23,22 @@ Empieza en 1 y ordena los inicios de menor a mayor. Cada saga ocupa una
 temporada y su nombre aparece en los títulos. La última incluye los episodios
 futuros. Esta configuración sustituye los bloques incluso en series cortas.
 Vuelve a desplegar el addon para aplicar los cambios.
+
+## Comportamiento de la versión 1.1.0
+
+El addon reconstruye el nombre desde el slug si la API devuelve «Sinopsis».
+En la búsqueda, los segmentos completos `film`, `movie` y `película` del slug
+identifican películas. Recientes solicita hasta 50 entradas y muestra como
+máximo 20 series distintas.
+
+El router indica dos minutos de caché para recientes, diez para búsquedas,
+treinta para series en emisión y un día para películas y series finalizadas.
+No establece caché para las URL de reproducción.
+
+La búsqueda de streams dispone de 12 segundos en total, con un máximo de
+5 segundos por resolución en paralelo. Si falla una alternativa se conservan
+las demás. Si todas fallan, el SDK devuelve HTTP 500. Una lista de servidores
+vacía devuelve HTTP 200 con `streams: []`.
 
 ## Vercel
 

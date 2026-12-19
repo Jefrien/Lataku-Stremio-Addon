@@ -1,9 +1,105 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { lataku } from '../api.ts'
-import { addon } from '../addon.ts'
+import app from '../addon.ts'
+import { before, after } from 'node:test'
+import { once } from 'node:events'
+
+const request = globalThis.fetch
+const http = app.listen(0, '127.0.0.1')
+let base: string
+before(async () => {
+  if (!http.listening) await once(http, 'listening')
+  const address = http.address()
+  assert.ok(address && typeof address !== 'string')
+  base = 'http://127.0.0.1:' + address.port
+})
+after(() => { http.close() })
+
+async function addon(path: string) {
+  const response = await request(base + path)
+  assert.equal(response.status, 200)
+  return response.json() as Promise<{
+    metas: { id: string; name: string }[]
+    meta: { id: string; name: string; videos?: { id: string; title: string }[] }
+    streams: { description: string; url: string; behaviorHints: { proxyHeaders?: unknown } }[]
+  }>
+}
 
 const api = lataku('https://api.test/')
+
+test('La ficha reutiliza videos, corrige Sinopsis y permite caché', async t => {
+  const { urls, restore } = mockResponses({
+    name: 'Sinopsis', videos: [{ ...list.episodes[0], season: 1, title: 'Sinopsis Ep. 1' }],
+  })
+  t.after(restore)
+  const id = 'lataku:' + Buffer.from('one-piece-latino').toString('base64url')
+  const response = await request(base + '/meta/series/' + id + '.json')
+  assert.match(response.headers.get('cache-control') ?? '', /max-age=1800/)
+  const { meta } = await response.json()
+  assert.equal(meta.name, 'One Piece Latino')
+  assert.equal(meta.videos[0].title, 'East Blue · Episodio 1')
+  assert.equal(meta.videos[0].id, id + ':8')
+  assert.equal(urls.length, 1)
+})
+
+test('Film Red se encuentra como película y no pide episodios para la ficha', async t => {
+  const search = { results: [{ slug: 'one-piece-film-red-catalan', title: 'Film Red', type: 'series' }] }
+  const { urls, restore } = mockResponses(search, search, { name: 'Film Red', type: 'movie' })
+  t.after(restore)
+  assert.deepEqual((await addon('/catalog/series/buscar/search=red.json')).metas, [])
+  const { metas } = await addon('/catalog/movie/buscar/search=red.json')
+  const { meta } = await addon('/meta/movie/' + metas[0].id + '.json')
+  assert.equal(meta.name, 'Film Red')
+  assert.equal(meta.videos, undefined)
+  assert.equal(urls.length, 3)
+})
+
+test('Recientes distingue idiomas, elimina duplicados y limita a 20', async t => {
+  const episodes = Array.from({ length: 25 }, (_, i) => ({
+    animeSlug: 'serie-' + i, anime: 'Serie', title: 'Serie Latino', episode: 8,
+  }))
+  const { urls, restore } = mockResponses({ episodes: [episodes[0], ...episodes] })
+  t.after(restore)
+  const { metas } = await addon('/catalog/series/recientes.json')
+  assert.equal(urls[0].search, '?limit=50')
+  assert.equal(new Set(metas.map(m => m.id)).size, 20)
+  assert.equal(metas.length, 20)
+  assert.equal(metas[0].name, 'Serie · Latino')
+})
+
+test('Los fallos totales no se presentan como contenido vacío', async t => {
+  const { restore } = mockResponses(list, { servers: [] }, list, { servers: [server] },
+    Response.json({ error: 'Sin servicio' }, { status: 503 }), {})
+  t.after(restore)
+  const path = '/stream/series/lataku:YQ:8.json'
+  assert.deepEqual((await addon(path)).streams, [])
+  assert.equal((await request(base + path)).status, 500)
+  assert.equal((await request(base + '/healthz')).status, 502)
+})
+
+test('Un servidor que agota su tiempo se cancela sin perder el video disponible', async t => {
+  const { restore } = mockResponses(list, { servers: [server, { ...server, name: 'Lento' }] },
+    { url: 'https://media.test/ok' })
+  t.after(restore)
+  const respond = globalThis.fetch
+  let calls = 0
+  let cancelled = false
+  globalThis.fetch = async (input, options) => {
+    if (++calls < 4) return respond(input, options)
+    const signal = options?.signal
+    assert.ok(signal)
+    return new Promise<Response>((_, reject) => {
+      signal.addEventListener('abort', () => {
+        cancelled = true
+        reject(signal.reason)
+      }, { once: true })
+    })
+  }
+  const streams = (await addon('/stream/series/lataku:YQ:8.json')).streams
+  assert.equal(cancelled, true)
+  assert.deepEqual(streams.map(s => s.url), ['https://media.test/ok'])
+})
 function mockResponses(...responses: unknown[]) {
   const urls: URL[] = []
   const original = globalThis.fetch
@@ -66,12 +162,14 @@ test('Selección por number y servidor, sin seguir destinos externos', async (t)
   assert.equal(urls[2].pathname, '/api/episodes/a/8/servers')
   const [choice] = await api.servers('a', 8)
   assert.match(choice.label, /Latino/)
-  const result = await addon(api, '/stream/series/lataku:YQ:8.json')
+  const result = await addon('/stream/series/lataku:YQ:8.json')
   assert.ok(result && 'streams' in result && result.streams)
   assert.deepEqual(result.streams[0].behaviorHints.proxyHeaders, {
     request: { Referer: 'test' },
   })
-  assert.equal(urls.at(-1)?.href, 'https://api.test/api/parse?url64=YWJj')
+  assert.equal(urls.at(-1)?.origin, urls.at(-2)?.origin)
+  assert.equal(urls.at(-1)?.pathname, '/api/parse')
+  assert.equal(urls.at(-1)?.search, '?url64=YWJj')
 })
 test('Stremio conserva los streams válidos si falla un servidor', async (t) => {
   const { urls, restore } = mockResponses(
@@ -87,16 +185,14 @@ test('Stremio conserva los streams válidos si falla un servidor', async (t) => 
     { url: 'https://media.test/ok' },
   )
   t.after(restore)
-  const catalog = await addon(api, '/catalog/series/buscar/search=test.json')
+  const catalog = await addon('/catalog/series/buscar/search=test.json')
   assert.ok(catalog && 'metas' in catalog && catalog.metas)
   const details = await addon(
-    api,
     '/meta/series/' + catalog.metas[0].id + '.json',
   )
   assert.ok(details && 'meta' in details && details.meta)
   assert.equal(details.meta.videos?.length, 1)
   const result = await addon(
-    api,
     '/stream/series/' + details.meta.videos![0].id + '.json',
   )
   assert.ok(result && 'streams' in result && result.streams)
@@ -136,7 +232,7 @@ test('MP4Upload tiene prioridad por nombre o dominio y conserva alternativas', a
     (await api.servers('test', 8)).map((s) => s.name),
     ['MP4 Upload', 'Otro', 'Prueba'],
   )
-  const result = await addon(api, '/stream/series/lataku:dGVzdA:8.json')
+  const result = await addon('/stream/series/lataku:dGVzdA:8.json')
   assert.ok(result && 'streams' in result && result.streams)
   assert.deepEqual(
     result.streams.map((s) => s.description.split(' · ')[0]),

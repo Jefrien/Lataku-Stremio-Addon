@@ -18,6 +18,7 @@ function priority(server: Server) {
 }
 export function lataku(
   base = process.env.API_BASE_URL || 'https://lataku.jefrien.dev/',
+  deadline?: AbortSignal,
 ) {
   if (!safeUrl(base)) throw Error('Configura API_BASE_URL en .env')
   const root = new URL(base!)
@@ -28,9 +29,10 @@ export function lataku(
   ): Promise<T> {
     const url = new URL(path, root)
     url.search = new URLSearchParams(params).toString()
+    const timeout = AbortSignal.timeout(path === 'parse' ? 5000 : 15000)
     const response = await fetch(url, {
       headers: { Origin: 'https://lataku-stremio-addon.vercel.app' },
-      signal: AbortSignal.timeout(15000),
+      signal: deadline ? AbortSignal.any([deadline, timeout]) : timeout,
       redirect: 'error',
     }).catch(() => {
       throw Error('No se pudo conectar con Lataku.')
@@ -48,9 +50,12 @@ export function lataku(
     if (!slug.trim() || /^\.{1,2}$/.test(slug)) throw Error('Anime inválido')
     return encodeURIComponent(slug)
   }
-  const episodes = async (slug: string) =>
-    (await get<{ episodes: Episode[] }>('anime/' + segment(slug) + '/episodes'))
-      .episodes ?? []
+  async function episodeList(path: string) {
+    const data = await get<{ episodes: Episode[] }>(path)
+    if (!Array.isArray(data.episodes)) throw Error('Lista de episodios inválida')
+    return data.episodes
+  }
+  const episodes = (slug: string) => episodeList('anime/' + segment(slug) + '/episodes')
   async function servers(slug: string, number: number, list?: Episode[]) {
     if (!Number.isSafeInteger(number) || number < 1)
       throw Error('Número inválido')
@@ -91,9 +96,12 @@ export function lataku(
     servers,
     resolve,
     anime: (slug: string) => get<Anime>('anime/' + segment(slug)),
-    recent: async () =>
-      (await get<{ episodes: Recent[] }>('recents', { limit: '20' }))
-        .episodes ?? [],
+    async recent(limit = 20) {
+      const data = await get<{ episodes: Recent[] }>('recents', { limit: String(limit) })
+      if (!Array.isArray(data.episodes) || data.episodes.some(e => !e?.animeSlug || !e.anime))
+        throw Error('Catálogo de recientes inválido')
+      return data.episodes
+    },
     async search(q: string) {
       if (!q.trim()) throw Error('Escribe el nombre de un anime')
       return (

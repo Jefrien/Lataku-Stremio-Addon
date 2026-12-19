@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { seriesVideos } from '../seasons.ts'
+import { validateSagas } from '../sagas.ts'
+
+test('Rechaza configuraciones incompletas, desordenadas o duplicadas', () => {
+  for (const starts of [[], [2], [1, 4, 2], [1, 1], [1, 2.5]]) {
+    assert.throws(() => validateSagas(starts.map(start => ({ start, name: 'Saga' }))))
+  }
+  assert.throws(() => validateSagas([{ start: 1, name: ' ' }]))
+})
 
 function episodes(count: number) {
   return Array.from({ length: count }, (_, i) => ({

@@ -1,24 +1,6 @@
 import type { Episode } from './types.ts'
 
-type Saga = { start: number; name: string }
-
-// Cada saga termina justo antes del inicio de la siguiente.
-const sagasBySlug = new Map<string, readonly Saga[]>([
-  ['one-piece-latino', [
-    { start: 1, name: 'East Blue' },
-    { start: 62, name: 'Arabasta' },
-    { start: 136, name: 'Skypiea' },
-    { start: 207, name: 'Water 7' },
-    { start: 326, name: 'Thriller Bark' },
-    { start: 385, name: 'Guerra de Marineford' },
-    { start: 517, name: 'Isla Gyojin' },
-    { start: 575, name: 'Dressrosa' },
-    { start: 747, name: 'Whole Cake Island' },
-    { start: 890, name: 'País de Wano' },
-    { start: 1086, name: 'Egghead' },
-    { start: 1156, name: 'Elbaf' },
-  ]],
-])
+import { sagasBySlug } from './sagas.ts'
 
 export function seriesVideos(slug: string, episodes: Episode[], sagas = sagasBySlug.get(slug)) {
   const singleSeason = episodes.every(e => e.season === 1)
@@ -30,7 +12,7 @@ export function seriesVideos(slug: string, episodes: Episode[], sagas = sagasByS
   return available.map(e => {
     const video = {
       id: seriesId + ':' + e.number,
-      title: e.title,
+      title: /^Sinopsis(?: Ep\. \d+)?$/i.test(e.title) ? 'Episodio ' + e.episode : e.title,
       season: e.season,
       episode: e.episode,
       thumbnail: e.thumbnail,
@@ -42,7 +24,7 @@ export function seriesVideos(slug: string, episodes: Episode[], sagas = sagasByS
       : Math.floor((e.episode - 1) / 100)
     if (index < 0) return video
     const saga = sagas?.[index]
-    const label = saga && /^Sinopsis Ep\. \d+$/i.test(e.title) ? '' : e.title
+    const label = video.title
     const original = label?.match(/\b(?:ep\.?|episodio|cap[ií]tulo)\s*(\d+)\b/i)
     const title = Number(original?.[1]) === e.episode
       ? label
